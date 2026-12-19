@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- PROVISIONAL DRAFT icon, self-made (not the upstream logo):
+       violet rounded square; a music note over three equalizer bars,
+       for a listening-history scrobbler. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#6d28d9"/>
+  <rect x="11" y="38" width="5" height="12" rx="2" fill="#c4b5fd"/>
+  <rect x="19" y="30" width="5" height="20" rx="2" fill="#c4b5fd"/>
+  <rect x="27" y="42" width="5" height="8" rx="2" fill="#c4b5fd"/>
+  <circle cx="42" cy="44" r="6" fill="#ffffff"/>
+  <path d="M48 44V18" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M48 18c6 1 10 4 11 9-3-3-7-4-11-3" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
