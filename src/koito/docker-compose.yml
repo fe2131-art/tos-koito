@@ -1,0 +1,75 @@
+# Koito v0.3.2 TOS 7 Docker application (#960).
+# Official upstream image (gabehf/koito on Docker Hub), version-pinned
+# to the v0.3.2 tag for amd64 and arm64 (verified from the Docker Hub
+# API 2026-12-19: amd64 125,985,248 B, arm64 121,209,292 B, index digest
+# sha256:3011de405ba2a5c56270928c2b0391add8aa3b3ed68363531b3c64b61f238857),
+# not latest. The image is bundled unmodified. Koito is MIT licensed
+# (upstream LICENSE bundled verbatim as upstream-LICENSE.txt). It is a
+# ListenBrainz-compatible self-hosted scrobbler: clients post listens to
+# its ListenBrainz-compatible API and it stores them in SQLite in
+# /etc/koito (koito.db, WAL) with statistics in the web UI. It stores no
+# music files, only listening records.
+# NOTE ON THE VERSION: v0.3.2 is the latest stable release tag (older
+# stable tags are v0.3.1/v0.3.0; dev-* are development builds; floating
+# v0/v0.3/latest are not used). Upstream describes the project as under
+# active development ("unstable"); that is disclosed in the .lang and in
+# Remarks.
+# Non-root (1000:1000). The image itself has no USER directive (runs as
+# root by default) and ENTRYPOINT ["./app"] (a Go binary, no entrypoint
+# script, no gosu/su/chown step). Under user 1000:1000 the only writable
+# path the binary needs is the config dir /etc/koito: on startup it
+# creates the dir if missing, probes writability with a temp file and
+# FATALS if it cannot write ("Config directory is not writable"), then
+# opens koito.db there and creates the default admin user on first start
+# (engine/engine.go). When /etc/koito is not writable (review-lab state:
+# the stock binary dies at the perm check), the wrapper falls back to
+# KOITO_CONFIG_DIR=/tmp/koito-live, importing readable koito.db /
+# koito.db-wal / koito.db-shm / admin-password.txt first (Haven/GOFF/
+# Mikochi/GPT-Load D18 pattern; bootcheck in
+# hidden_files/scripts-prep-koito/ to verify). The imported
+# admin-password.txt is re-chmodded to 600 (plain cp would loosen it).
+# The wrapper also generates the first admin password: upstream's
+# default is the fixed, publicly known "changeme", so on first boot only
+# (no koito.db yet) it generates a random 20-character password, passes
+# it via KOITO_DEFAULT_PASSWORD and writes it to admin-password.txt
+# (mode 600) in the effective config dir. No literal secret is set in
+# this file (F10). Note upstream logs the generated password once on
+# first creation (engine.go) -- the password file in the app data folder
+# is the documented way to read it; in live-dir fallback the file sits
+# inside the container, so the container log is the fallback source.
+# Only port 4110 is mapped (host 19575). The connection is plain HTTP
+# by design; use it only on a trusted LAN and never expose it to the
+# internet unless a reverse proxy is put in front (see the .lang).
+# KOITO_DATABASE_URL must NOT be set: it makes v0.3.x fail to start.
+# Healthcheck: the image is debian:bookworm-slim, which ships no wget or
+# curl, so the probe uses bash builtins (/dev/tcp) to send a real HTTP
+# request to /apis/web/v1/health and require a 200 status line. The
+# parent run must verify in the real image that bash exists and that
+# this probe works; if it does not, switch to a healthcheck_exemption
+# declaration with the bootcheck results in Remarks instead.
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: gabehf/koito:v0.3.2
+    container_name: __APP_ID__
+    restart: unless-stopped
+    user: "1000:1000"
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/etc/koito
+    ports:
+      - "19575:4110"
+    environment:
+      - KOITO_BIND_ADDR=0.0.0.0
+    entrypoint: ["/bin/sh", "-c", "if [ \"$$(id -u)\" = \"1000\" ]; then CFG=/etc/koito; if touch /etc/koito/.koito-write-test 2>/dev/null; then rm -f /etc/koito/.koito-write-test; else CFG=/tmp/koito-live; mkdir -p /tmp/koito-live; for f in koito.db koito.db-wal koito.db-shm admin-password.txt; do if [ -r \"/etc/koito/$$f\" ] && [ ! -f \"/tmp/koito-live/$$f\" ]; then cp \"/etc/koito/$$f\" \"/tmp/koito-live/$$f\" 2>/dev/null; fi; done; chmod 600 /tmp/koito-live/admin-password.txt 2>/dev/null; fi; if [ ! -f \"$$CFG/koito.db\" ] && [ ! -f \"$$CFG/admin-password.txt\" ]; then PW=$$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 20); if [ \"$${#PW}\" -ge 12 ]; then printf '%s' \"$$PW\" > \"$$CFG/admin-password.txt\"; chmod 600 \"$$CFG/admin-password.txt\"; export KOITO_DEFAULT_PASSWORD=\"$$PW\"; fi; fi; KOITO_CONFIG_DIR=\"$$CFG\" exec /app/app; else exec /app/app; fi"]
+    healthcheck:
+      test: ["CMD-SHELL", "/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/4110; printf \"GET /apis/web/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; IFS= read -r line <&3; case \"$$line\" in *200*) exit 0;; *) exit 1;; esac'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+x-app-meta:
+  web:
+    port: 19575
+    protocol: http
